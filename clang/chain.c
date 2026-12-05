@@ -191,6 +191,11 @@ static Val chain_root(Chain* c) {
   return c->best == NOWHERE ? map_none() : chain_step(c, c->best)->root;
 }
 
+// The number of entries in the Book after the best block.
+static u32 chain_book(Chain* c) {
+  return c->best == NOWHERE ? c->origin.book : chain_step(c, c->best)->mark.book;
+}
+
 // Whether the block at `place` is on the line that the state stands on.
 static u32 chain_leads(Chain* c, u32 place) {
   u64 height = c->links[place].height;

@@ -43,7 +43,7 @@ static u32   TYPE_MAP;  // ⊤ | Leaf | Node
 static u32 vm_keep(const char* text) {
   u32   from = BOOK_LEN;
   char* copy = strdup(text);
-  u32   ok   = book_load(copy);
+  u32   ok   = book_load(copy, BOOK_LEN);
   if (BOOK_LEN == from) {
     free(copy);
   }

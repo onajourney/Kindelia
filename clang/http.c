@@ -156,7 +156,7 @@ static u32 http_info(Node* n, Bytes* b, const char* name) {
   bytes_print(b, "{\"start\":%llu,\"level\":%u,\"clock\":%llu,",
               START, LEVEL, time_now());
   bytes_print(b, "\"blocks\":%u,\"book\":%u,\"pool\":%u,\"peers\":%u,",
-              c->size, BOOK_LEN, n->pool_size, n->net.size);
+              c->size, chain_book(c), n->pool_size, n->net.size);
   bytes_print(b, "\"mining\":%u,\"mine\":\"%s\",", n->mining,
               hash_text(n->mine));
   if (c->best != NOWHERE) {
@@ -255,6 +255,7 @@ static u32 http_entry(Node* n, Bytes* b, const char* name) {
 // The files from the one that holds the Book's entry K on.
 static u32 http_book(Node* n, Bytes* b, const char* name) {
   u64 from = http_from(name, 0);
+  u32 book = chain_book(&n->chain);
   u32 i    = 0;
   for (u32 top = FILES_LEN; i < top;) {
     u32 mid = (i + top) / 2;
@@ -266,6 +267,9 @@ static u32 http_book(Node* n, Bytes* b, const char* name) {
   }
   bytes_print(b, "[");
   for (u32 top = i + HTTP_PAGE; i < FILES_LEN && i < top; i++) {
+    if (FILES[i].book >= book) {
+      break;
+    }
     u32 size = file_end(i) - FILES[i].book;
     bytes_print(b, "{\"from\":%u,\"size\":%u,", FILES[i].book, size);
     json_names(b, FILES[i].book, size);
@@ -315,14 +319,15 @@ static u32 http_post(Node* n, Bytes* b, const char* hex) {
 // so is a file loaded here.
 static u32 http_check(Node* n, Bytes* b, const char* text) {
   Mark mark = book_mark();
-  u32  ok   = vm_keep(text);
+  u32  from = chain_book(&n->chain);
+  u32  ok   = book_load(text, from);
   bytes_print(b, "{\"ok\":%u,\"from\":%u,\"size\":%u,\"cells\":%llu,", ok,
-              mark.book, BOOK_LEN - mark.book,
+              from, BOOK_LEN - mark.book,
               defn_cells((strlen(text) + 7) / 8, mark));
   json_names(b, mark.book, BOOK_LEN - mark.book);
   json_text(b, "why", ok ? "" : WHY, ok ? 0 : strlen(WHY));
   json_close(b, '}');
-  vm_undo(mark);
+  book_undo(mark);
   return 1;
 }
 

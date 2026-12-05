@@ -455,8 +455,8 @@ static struct {
   u32   vars_len;
   // The file's unit: its first type, how many types are its own (the
   // body's are the first room of TYPES, a kept file's all those from its
-  // first on), where its code starts in its room, the Book's length before
-  // it, and whether it is the body.
+  // first on), where its code starts in its room, how many Book entries it may
+  // name, and whether it is the body.
   u32   types_from;
   u32   types_own;
   u32   book_base;
@@ -748,7 +748,6 @@ static void load_open(const char* text, u64 most) {
   LISTS_LEN    = 1;
   L.types_from = TYPES_LEN;
   L.types_own  = ~0u;
-  BOOK_BASE    = BOOK_LEN;
   tables(TYPES_LEN + most + 2, BOOK_LEN + n, n);
 }
 
@@ -3947,7 +3946,7 @@ static void site_land(Site c, u32 to) {
 // code ends: the thread writes there until its load ends (load_work). Then
 // each call lands where the code of the node it enters starts, or waits if
 // it is into the Book, and each entry gets where its function's code does.
-static void file_emit(void) {
+static void file_emit(u32 first) {
   JIT(0);
   for (u32 x = 1; x < NAMES_LEN; x++) {
     FUNS[x].head = FUNS[x].tree ? head_new(FUNS[x].tree) : 0;
@@ -3968,7 +3967,7 @@ static void file_emit(void) {
       site_land(c, ADDR[c.tree]);
     }
   }
-  for (u32 n = BOOK_BASE; n < BOOK_LEN; n++) {
+  for (u32 n = first; n < BOOK_LEN; n++) {
     Def* d = &BOOK[n];
     if (!d->type) {
       d->code = CODE + ADDR[FUNS[name_id(d->name, d->size)].tree];
@@ -4171,18 +4170,21 @@ typedef struct {
   const char* text;
   u8**        entry;
   Def*        last;
+  u32         visible;
   int         ok;
 } Load;
 
 static void load_work(void* arg) {
   Load* l = arg;
   if (!sigsetjmp(TRAP, 1)) {
+    u32 first = BOOK_LEN;
     load_open(l->text, 0);
+    BOOK_BASE   = l->visible;
     L.loose     = l->entry != NULL;
     L.types_own = l->entry ? FILE_MOST + 2 : L.types_own;
     u32 last    = file_parse();
     file_check();
-    file_emit();
+    file_emit(first);
     if (l->entry) {
       *l->entry = last ? CODE + ADDR[FUNS[last].tree] : NULL;
       *l->last  = (Def){NAMES[last].text, NAMES[last].size, 0,
@@ -4193,8 +4195,8 @@ static void load_work(void* arg) {
   JIT(1);
 }
 
-static int load_run(const char* text, u8** entry, Def* last) {
-  Load l = {text, entry, last, 0};
+static int load_run(const char* text, u8** entry, Def* last, u32 visible) {
+  Load l = {text, entry, last, visible, 0};
   TRAPPED = 1;
   stack_run(load_work, &l);
   TRAPPED = 0;
@@ -4206,12 +4208,13 @@ static int load_run(const char* text, u8** entry, Def* last) {
 // Book's next number. The Book keeps its entries, its types, and its text,
 // which must stay in memory, if it added an entry (a file that adds none
 // leaves nothing); and no code: what this load wrote is forgotten. Returns
-// 1; or 0, with why in WHY, and the Book as it was.
-static int book_load(const char* text) {
+// 1; or 0, with why in WHY, and the Book as it was. Only entries below
+// visible may be named: a preview can exclude files in a candidate block.
+static int book_load(const char* text, u32 visible) {
   Mark m    = book_mark();
   u32  here = HERE;
   u32  wait = WAITS_LEN;
-  int  ok   = load_run(text, NULL, NULL);
+  int  ok   = load_run(text, NULL, NULL, visible);
   HERE      = here;
   WAITS_LEN = wait;
   if (!ok) {
@@ -4251,7 +4254,7 @@ static int file_reach(u32 n) {
   f->made   = MADE;
   BOOK_LEN  = f->book;
   TYPES_LEN = f->types;
-  if (!load_run(f->text, NULL, NULL)) {
+  if (!load_run(f->text, NULL, NULL, BOOK_LEN)) {
     machine_die(WHY);
   }
   BOOK_LEN  = book;
@@ -4287,7 +4290,7 @@ static int body_load(const char* text, u8** entry, Def* last) {
   u32 from  = WAITS_LEN;
   u32 here  = HERE;
   TYPES_LEN = 1;
-  int ok    = load_run(text, entry, last);
+  int ok    = load_run(text, entry, last, BOOK_LEN);
   TYPES_LEN = top;
   return ok && reach(from, here);
 }

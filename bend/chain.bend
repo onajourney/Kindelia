@@ -611,6 +611,20 @@ def Chain.back.kept(k: Maybe<&2, Kept>, origin: vm.Vm) -> Kept:
     case Some{k}:
       k
 
+def Kept.book(k: Kept) -> vm.Vm:
+  match k:
+    case Kept{root, book}:
+      book
+
+# The Book after the best block, or the initial Book before any block.
+def Chain.settled_book(+c: Chain) -> vm.Vm:
+  match c:
+    case Chain{
+      links, size, index, line, best, at, ahead, root, book, origin, near,
+      map, end
+    }:
+      Kept.book(Chain.back.kept(Link.kept(Chain.link(c, best)), origin))
+
 # Puts the state back after the block `to` of its line, whose state is
 # kept (NOWHERE: before the first block). The blocks after it keep none.
 def Chain.back(+c: Chain, +to: U32) -> Chain:

@@ -364,7 +364,7 @@ def Http.info(+n: node.Node, +name: String) ->
   node.Node & Maybe<&2, String>:
   +home = node.Node.get.home(n)
   +c = node.Node.get.chain(n)
-  book = nanobend.Book.size(vm.Vm.book(chain.Chain.book(c)))
+  book = nanobend.Book.size(vm.Vm.book(chain.Chain.settled_book(c)))
   pool = List.length(&2, node.Pend, node.Node.get.pool(n))
   peers = node.Net.peers(node.Node.get.net(n))
   peers = List.length(&2, net.Peer, peers)
@@ -635,7 +635,7 @@ def Http.book.of(v: vm.Vm, from: word.U64) -> String:
 
 def Http.book(+n: node.Node, +name: String) ->
   node.Node & Maybe<&2, String>:
-  v = chain.Chain.book(node.Node.get.chain(n))
+  v = chain.Chain.settled_book(node.Node.get.chain(n))
   Http.says(n, Http.book.of(v, Http.from(name, word.U64.zero())))
 
 # A text less its last char.
@@ -735,7 +735,7 @@ def Http.check.end(
 # Tx.
 def Http.check(+n: node.Node, +text: String) ->
   node.Node & Maybe<&2, String>:
-  +book = chain.Chain.book(node.Node.get.chain(n))
+  +book = chain.Chain.settled_book(node.Node.get.chain(n))
   numbers = Nat.div(Nat.add(String.length(text), 7n), 8n)
   kept = vm.Vm.keep(book, text)
   said = Http.check.end(vm.Vm.book(book), numbers, kept)
