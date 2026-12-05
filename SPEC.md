@@ -722,6 +722,9 @@ Each command gives the node again, as it is and in order, every kept Tx
 whose secret the chain does not show used; a new Tx takes the secret after
 the last kept one's [M]. A last line that does not end was cut as it was
 written: it is no line, and the next is written in its place [M].
+The C wallet holds an exclusive lock on the journal until submission returns
+and syncs each signed record before sending it. The Bend wallet does not
+take this lock; it must have the journal to itself.
 `deploy` asks `/check` first and signs nothing
 if the file is refused: a refused file would cost its fee; a file whose
 bytes alone no block can hold is not asked about. It asks for the size of

@@ -12,6 +12,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <sys/file.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -423,6 +424,27 @@ static u64 wallet_size(Args* a, const char* body) {
   return size;
 }
 
+// Hold the journal from the first read through the node's answer. Sync its
+// directory entry and any existing records before sending a kept Tx again.
+static FILE* wallet_journal(char* path) {
+  FILE* f = fopen(path, "a+");
+  if (!f || flock(fileno(f), LOCK_EX | LOCK_NB)) {
+    die("cannot lock %s: %s", path, strerror(errno));
+  }
+  char* slash = strrchr(path, '/');
+  if (slash) {
+    *slash = 0;
+  }
+  int dir = open(!slash ? "." : *path ? path : "/", O_RDONLY | O_DIRECTORY);
+  if (slash) {
+    *slash = '/';
+  }
+  if (dir < 0 || fsync(dir) || close(dir) || fsync(fileno(f))) {
+    die("cannot sync %s: %s", path, strerror(errno));
+  }
+  return f;
+}
+
 // Signs a Tx of this body with the wallet's next secret, gives it to the
 // node, and prints what became of it: 0 if it joined the node's pool. A
 // secret signs once, and no block is final: so the wallet keeps for ever,
@@ -437,15 +459,27 @@ static int wallet_send(Args* a, const char* body) {
   Hash  addr   = sign_key(wallet_nth(wallet, 0));
   Hash  key;
   char  path[1100];
-  snprintf(path, sizeof path, "/entry/%s", hash_text(addr));
-  char* entry = wallet_ask(path, NULL);
+  char  route[80];
+  if (snprintf(path, sizeof path, "%s.%llu.%u.sent", opt_text("--wallet"),
+               START, LEVEL) >= (int)sizeof path) {
+    die("wallet journal path is too long");
+  }
+  FILE* f = wallet_journal(path);
+  snprintf(route, sizeof route, "/entry/%s", hash_text(addr));
+  char* entry = wallet_ask(route, NULL);
   if (strcmp(wallet_field(entry, "kind", 0), "account")) {
     die("the account %s has no coin yet", hash_text(addr));
   }
   hash_read(wallet_field(entry, "key", 0), &key);
-  snprintf(path, sizeof path, "%s.%llu.%u.sent", opt_text("--wallet"), START,
-           LEVEL);
-  Bytes old  = bytes_load(path);
+  struct stat st;
+  Bytes old = {0};
+  if (fstat(fileno(f), &st) || st.st_size < 0 || fseek(f, 0, SEEK_SET)
+      || !(old.data = malloc((size_t)st.st_size + 1))
+      || fread(old.data, 1, (size_t)st.st_size, f) != (size_t)st.st_size) {
+    die("cannot read %s", path);
+  }
+  old.size = (u64)st.st_size;
+  old.data[old.size] = 0;
   while (old.size && old.data[old.size - 1] != '\n') {
     old.data[--old.size] = 0;
   }
@@ -479,11 +513,13 @@ static int wallet_send(Args* a, const char* body) {
   tx_push(&bytes, &tx);
   char* hex = malloc(2 * bytes.size + 1);
   hex_show(bytes.data, bytes.size, hex);
-  FILE* f = old.data && truncate(path, old.size) ? NULL : fopen(path, "a");
-  if (!f || fprintf(f, "%llu %s\n", nth, hex) < 0 || fclose(f)) {
+  if ((old.size < (u64)st.st_size && ftruncate(fileno(f), (off_t)old.size))
+      || fseek(f, 0, SEEK_END) || fprintf(f, "%llu %s\n", nth, hex) < 0
+      || fflush(f) || fsync(fileno(f))) {
     die("cannot write %s: nothing was sent", path);
   }
   char* said = wallet_ask("/tx", hex);
+  fclose(f);
   u32   ok   = *wallet_field(said, "ok", 0) == '1';
   char* why  = wallet_field(said, "why", 0);
   if (!ok) {
