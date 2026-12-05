@@ -28,6 +28,12 @@ Agents are building it right now. Launch expected in ~weeks.
 
 Propose changes via PR. Chat about it in our [Discord](https://discord.bend-lang.org/).
 
+## Check the proofs
+
+Run `bend bend/PROOF.bend` from the repository root with the
+[Bend 2.0.40 release revision](https://github.com/BendLang/Bend/commit/624dd9f4607cd29b0871a9b96d413bfb11e92f52).
+The proofs depend on definitions in that revision of Base.
+
 ## Usage
 
 The current implementation is an early, AI-written testnet.
