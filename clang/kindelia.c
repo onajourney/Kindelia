@@ -174,8 +174,11 @@ static void node_network(void) {
     }
     fclose(f);
   } else {
-    snprintf(text, sizeof text, "%llu:%u", time_now(), TEST_LEVEL);
-    snprintf(text, sizeof text, "%s", net ? net : text);
+    if (net) {
+      snprintf(text, sizeof text, "%s", net);
+    } else {
+      snprintf(text, sizeof text, "%llu:%u", time_now(), TEST_LEVEL);
+    }
     f = fopen(path, "w");
     if (!f) {
       die("cannot write %s", path);
